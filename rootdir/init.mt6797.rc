@@ -281,3 +281,38 @@ on property:persist.m95.pq.enable=0
 # "Serial console enabled" notification and avoids unnecessary UART overhead).
 on property:init.svc.console=running
     stop console
+
+# Battery-optimized CPU governor & HPS tuning + FPC fingerprint sysfs
+on boot
+    chown system system /sys/devices/soc/soc:fpc_interrupt@0/irq
+    chown system system /sys/devices/soc/soc:fpc_interrupt@0/clk_enable
+    chown system system /sys/devices/soc/soc:fpc_interrupt@0/do_wakeup
+    chown system system /sys/devices/soc/soc:fpc_interrupt@0/wakeup_enable
+    chown system system /sys/devices/soc/soc:fpc_interrupt@0/reset
+    chmod 0660 /sys/devices/soc/soc:fpc_interrupt@0/irq
+    chmod 0220 /sys/devices/soc/soc:fpc_interrupt@0/clk_enable
+    chmod 0220 /sys/devices/soc/soc:fpc_interrupt@0/do_wakeup
+    chmod 0220 /sys/devices/soc/soc:fpc_interrupt@0/wakeup_enable
+    chmod 0220 /sys/devices/soc/soc:fpc_interrupt@0/reset
+
+on post-fs-data
+    mkdir /data/fpc 0770 system system encryption=Require
+    mkdir /data/fpc/socket 0770 system system
+    mkdir /data/gf_data 0700 system system encryption=Require
+
+on property:sys.boot_completed=1
+    # Interactive governor: lower hispeed from 1846 MHz to 949 MHz and
+    # reduce timer wakeup rate (20 ms) so light UI stays on low-voltage OPPs.
+    write /proc/cpufreq/cpufreq_power_mode 2
+    write /sys/devices/system/cpu/cpufreq/interactive/hispeed_freq 949000
+    write /sys/devices/system/cpu/cpufreq/interactive/go_hispeed_load 90
+    write /sys/devices/system/cpu/cpufreq/interactive/timer_rate 20000
+    write /sys/devices/system/cpu/cpufreq/interactive/min_sample_time 40000
+    write /sys/devices/system/cpu/cpufreq/interactive/above_hispeed_delay "20000 1222000:40000 1625000:60000"
+    write /sys/devices/system/cpu/cpufreq/interactive/target_loads "85 949000:90 1391000:95 1781000:98"
+    # HPS hotplug: wider hysteresis and no rush-boost thrashing.
+    write /proc/hps/up_threshold 92
+    write /proc/hps/up_times 4
+    write /proc/hps/down_threshold 65
+    write /proc/hps/down_times 8
+    write /proc/hps/rush_boost_enabled 0

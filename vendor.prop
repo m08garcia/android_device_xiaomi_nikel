@@ -147,3 +147,4 @@ ril.read.imsi=1
 ril.radiooff.poweroffMD=0
 ril.flightmode.poweroffMD=1
 telephony.lteOnCdmaDevice=1
+log.tag.MAL-RDS=E

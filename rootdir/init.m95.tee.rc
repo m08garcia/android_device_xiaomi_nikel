@@ -18,8 +18,9 @@ on post-fs-data
     # Relabel registries created before the file_contexts entry.
     restorecon_recursive /data/misc/mcRegistry
 
-# Secure drivers: the stock list without 020b...drbin, which is not shipped.
-service mobicore /vendor/bin/mcDriverDaemon -r /vendor/app/mcRegistry/020f0000000000000000000000000000.drbin -r /vendor/app/mcRegistry/05120000000000000000000000000000.drbin -r /vendor/app/mcRegistry/070b0000000000000000000000000000.drbin -r /vendor/app/mcRegistry/05070000000000000000000000000000.drbin
+# Secure drivers from Xiaomi Redmi Note 4 (nikel) stock Trustonic config
+# (includes 020b SPI driver, 0402 FPC driver, and 0523 Goodix driver).
+service mobicore /vendor/bin/mcDriverDaemon -r /vendor/app/mcRegistry/020f0000000000000000000000000000.drbin -r /vendor/app/mcRegistry/05120000000000000000000000000000.drbin -r /vendor/app/mcRegistry/070b0000000000000000000000000000.drbin -r /vendor/app/mcRegistry/020b0000000000000000000000000000.drbin -r /vendor/app/mcRegistry/05070000000000000000000000000000.drbin -r /vendor/app/mcRegistry/04020000000000000000000000000000.drbin -r /vendor/app/mcRegistry/05230000000000000000000000000000.drbin
     class core
     user system
     group system

@@ -240,6 +240,7 @@
 
 # Gatekeeper (software implementation)
 /(vendor|system/vendor)/bin/hw/android\.hardware\.gatekeeper@1\.0-service\.software  u:object_r:hal_gatekeeper_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.gatekeeper@1\.0-service\.nikel     u:object_r:hal_gatekeeper_default_exec:s0
 
 # DRM (HIDL clearkey)
 /(vendor|system/vendor)/bin/hw/android\.hardware\.drm@1\.4-service\.clearkey  u:object_r:hal_drm_default_exec:s0

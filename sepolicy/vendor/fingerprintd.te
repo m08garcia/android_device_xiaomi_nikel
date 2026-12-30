@@ -38,3 +38,12 @@ allow goodixfpd self:netlink_socket { create bind read write setopt };
 # The @2.0 HAL service writes the legacy fpdata store.
 allow hal_fingerprint_default fingerprintd_data_file:dir rw_dir_perms;
 allow hal_fingerprint_default fingerprintd_data_file:file create_file_perms;
+
+# Direct Goodix libgf_hal.so access in hal_fingerprint_default (nikel)
+allow hal_fingerprint_default fingerprint_device:chr_file rw_file_perms;
+allow hal_fingerprint_default mobicore_user_device:chr_file rw_file_perms;
+allow hal_fingerprint_default mcd:unix_stream_socket connectto;
+r_dir_file(hal_fingerprint_default, mcd_data_file)
+allow hal_fingerprint_default gf_data_file:dir create_dir_perms;
+allow hal_fingerprint_default gf_data_file:file create_file_perms;
+allow hal_fingerprint_default self:netlink_socket { create bind read write setopt };

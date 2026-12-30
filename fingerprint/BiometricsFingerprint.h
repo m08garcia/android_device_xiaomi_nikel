@@ -25,6 +25,7 @@
 #include <hardware/fingerprint.h>
 #include <hidl/MQDescriptor.h>
 #include <hidl/Status.h>
+#include <mutex>
 #include <string>
 #include <vector>
 #include <android/hardware/biometrics/fingerprint/2.1/IBiometricsFingerprint.h>
@@ -45,68 +46,33 @@ using ::android::hardware::hidl_vec;
 using ::android::hardware::hidl_string;
 using ::android::sp;
 
-/*
- * The Goodix module's device structure is 272 bytes, 32 more than AOSP's
- * fingerprint_device_t: four vendor methods are inserted after post_enroll,
- * so every later member is shifted. Built against <hardware/fingerprint.h>
- * the wrapper would call cancel instead of authenticate.
- *
- * enumerate (offset 208) is NULL in this blob and must not be called.
- */
-typedef struct meizu_fingerprint_device {
-    /** 0 .. 119 */
-    struct hw_device_t common;
+struct GfHalDevice {
+    fingerprint_notify_t notify;
+    uint8_t reserved[256];
+};
 
-    /* 120 */ fingerprint_notify_t notify;
-    /* 128 */ int (*set_notify)(struct meizu_fingerprint_device *dev,
-                                fingerprint_notify_t notify);
-    /* 136 */ uint64_t (*pre_enroll)(struct meizu_fingerprint_device *dev);
-    /* 144 */ int (*enroll)(struct meizu_fingerprint_device *dev,
-                            const hw_auth_token_t *hat, uint32_t gid,
-                            uint32_t timeout_sec);
-    /* 152 */ int (*post_enroll)(struct meizu_fingerprint_device *dev);
-
-    /* --- Meizu/Goodix vendor block, absent from AOSP --- */
-    /* 160 */ int (*fingerprint_lockout_reset)(struct meizu_fingerprint_device *dev);
-    /* 168 */ int (*fingerprint_lockout)(struct meizu_fingerprint_device *dev);
-    /* 176 */ int (*fingerprint_screen_off)(struct meizu_fingerprint_device *dev);
-    /* 184 */ int (*fingerprint_screen_on)(struct meizu_fingerprint_device *dev);
-
-    /* 192 */ uint64_t (*get_authenticator_id)(struct meizu_fingerprint_device *dev);
-    /* 200 */ int (*cancel)(struct meizu_fingerprint_device *dev);
-    /* 208 */ int (*enumerate)(struct meizu_fingerprint_device *dev);   /* NULL here */
-    /* 216 */ int (*remove)(struct meizu_fingerprint_device *dev, uint32_t gid,
-                            uint32_t fid);
-    /* 224 */ int (*set_active_group)(struct meizu_fingerprint_device *dev,
-                                      uint32_t gid, const char *store_path);
-    /* 232 */ int (*authenticate)(struct meizu_fingerprint_device *dev,
-                                  uint64_t operation_id, uint32_t gid);
-
-    /* 240 */ void *reserved[4];
-} meizu_fingerprint_device_t;
-
-/*
- * Pin the layout, so a blob with a different structure breaks the build.
- */
-static_assert(sizeof(meizu_fingerprint_device_t) == 272,
-              "m95 fingerprint device must match the blob's malloc(0x110)");
-static_assert(offsetof(meizu_fingerprint_device_t, notify) == 120,
-              "notify must sit where the blob's set_notify writes it");
-static_assert(offsetof(meizu_fingerprint_device_t, set_active_group) == 224,
-              "set_active_group offset does not match the blob");
-static_assert(offsetof(meizu_fingerprint_device_t, authenticate) == 232,
-              "authenticate offset does not match the blob");
-
+struct GfHalOps {
+    void* handle = nullptr;
+    int32_t (*init)(void* dev) = nullptr;
+    int32_t (*exit)(void* dev) = nullptr;
+    uint64_t (*pre_enroll)(void* dev) = nullptr;
+    int32_t (*enroll)(void* dev, const hw_auth_token_t* hat, uint32_t gid, uint32_t timeout_sec) = nullptr;
+    int32_t (*post_enroll)(void* dev) = nullptr;
+    uint64_t (*get_auth_id)(void* dev) = nullptr;
+    int32_t (*cancel)(void* dev) = nullptr;
+    int32_t (*enumerate)(void* dev, fingerprint_finger_id_t* results, uint32_t* max_size) = nullptr;
+    int32_t (*remove)(void* dev, uint32_t gid, uint32_t fid) = nullptr;
+    int32_t (*set_active_group)(void* dev, uint32_t gid) = nullptr;
+    int32_t (*authenticate)(void* dev, uint64_t operation_id, uint32_t gid) = nullptr;
+};
 
 struct BiometricsFingerprint : public IBiometricsFingerprint {
 public:
     BiometricsFingerprint();
     ~BiometricsFingerprint();
 
-    // Method to wrap legacy HAL with BiometricsFingerprint class
     static IBiometricsFingerprint* getInstance();
 
-    // Methods from ::android::hardware::biometrics::fingerprint::V2_1::IBiometricsFingerprint follow.
     Return<uint64_t> setNotify(const sp<IBiometricsFingerprintClientCallback>& clientCallback) override;
     Return<uint64_t> preEnroll() override;
     Return<RequestStatus> enroll(const hidl_array<uint8_t, 69>& hat, uint32_t gid, uint32_t timeoutSec) override;
@@ -119,20 +85,23 @@ public:
     Return<RequestStatus> authenticate(uint64_t operationId, uint32_t gid) override;
 
 private:
-    static meizu_fingerprint_device_t* openHal();
-    static void notify(const fingerprint_msg_t *msg); /* Static callback for legacy HAL implementation */
+    static fingerprint_device_t* openHal();
+    bool openGoodixHal();
+    uint64_t getDeviceId() const;
+    static void notify(const fingerprint_msg_t *msg);
     static Return<RequestStatus> ErrorFilter(int32_t error);
+    static Return<RequestStatus> GoodixErrorFilter(int32_t error);
     static FingerprintError VendorErrorFilter(int32_t error, int32_t* vendorCode);
     static FingerprintAcquiredInfo VendorAcquiredFilter(int32_t error, int32_t* vendorCode);
     static BiometricsFingerprint* sInstance;
 
     std::mutex mClientCallbackMutex;
     sp<IBiometricsFingerprintClientCallback> mClientCallback;
-    meizu_fingerprint_device_t *mDevice;
+    fingerprint_device_t *mDevice;
+    bool mUseGoodix = false;
+    GfHalDevice mGfDev{};
+    GfHalOps mGf{};
 
-    /* Template ledger (see enumerate() in the .cpp): the blob has no
-     * enumerate, so the HAL keeps the list of enrolled template ids itself,
-     * in the framework-provided store path. */
     std::mutex mLedgerMutex;
     std::string mStorePath;
     uint32_t mGid = 0;

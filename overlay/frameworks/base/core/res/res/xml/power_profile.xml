@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Power profile for Xiaomi Redmi Note 4 MTK (nikel, MT6797M / Helio X20).
+  Battery capacity: 4100 mAh (typical).
+  3 CPU clusters:
+    cluster0 (LL): 4x Cortex-A53 (221 - 1391 MHz)
+    cluster1 (L):  4x Cortex-A53 (325 - 1846 MHz)
+    cluster2 (B):  2x Cortex-A72 (304 - 2106 MHz)
+-->
+<device name="Android">
+    <item name="none">0</item>
+    <item name="screen.on">75</item>
+    <item name="screen.full">340</item>
+    <item name="bluetooth.active">50</item>
+    <item name="bluetooth.on">0.8</item>
+    <item name="wifi.on">1.5</item>
+    <item name="wifi.active">120</item>
+    <item name="wifi.scan">50</item>
+    <item name="audio">28</item>
+    <item name="video">55</item>
+    <item name="camera.flashlight">180</item>
+    <item name="camera.avg">520</item>
+    <item name="gps.on">45</item>
+    <item name="radio.active">210</item>
+    <item name="radio.scanning">55</item>
+    <array name="radio.on">
+        <value>4.5</value>
+        <value>3.5</value>
+        <value>3.0</value>
+        <value>2.5</value>
+        <value>2.0</value>
+    </array>
+
+    <array name="cpu.clusters.cores">
+        <value>4</value>
+        <value>4</value>
+        <value>2</value>
+    </array>
+
+    <item name="cpu.suspend">4.5</item>
+    <item name="cpu.idle">18</item>
+    <item name="cpu.active">22</item>
+    <item name="cpu.cluster_power.cluster0">15</item>
+    <item name="cpu.cluster_power.cluster1">28</item>
+    <item name="cpu.cluster_power.cluster2">65</item>
+
+    <array name="cpu.core_speeds.cluster0">
+        <value>221000</value>
+        <value>338000</value>
+        <value>416000</value>
+        <value>481000</value>
+        <value>559000</value>
+        <value>624000</value>
+        <value>715000</value>
+        <value>806000</value>
+        <value>897000</value>
+        <value>949000</value>
+        <value>1092000</value>
+        <value>1118000</value>
+        <value>1222000</value>
+        <value>1287000</value>
+        <value>1339000</value>
+        <value>1391000</value>
+    </array>
+    <array name="cpu.core_power.cluster0">
+        <value>14</value>
+        <value>18</value>
+        <value>22</value>
+        <value>26</value>
+        <value>31</value>
+        <value>36</value>
+        <value>43</value>
+        <value>50</value>
+        <value>58</value>
+        <value>63</value>
+        <value>75</value>
+        <value>78</value>
+        <value>88</value>
+        <value>96</value>
+        <value>104</value>
+        <value>112</value>
+    </array>
+
+    <array name="cpu.core_speeds.cluster1">
+        <value>325000</value>
+        <value>468000</value>
+        <value>559000</value>
+        <value>650000</value>
+        <value>741000</value>
+        <value>832000</value>
+        <value>949000</value>
+        <value>1092000</value>
+        <value>1209000</value>
+        <value>1274000</value>
+        <value>1417000</value>
+        <value>1495000</value>
+        <value>1625000</value>
+        <value>1703000</value>
+        <value>1781000</value>
+        <value>1846000</value>
+    </array>
+    <array name="cpu.core_power.cluster1">
+        <value>24</value>
+        <value>32</value>
+        <value>38</value>
+        <value>45</value>
+        <value>53</value>
+        <value>62</value>
+        <value>74</value>
+        <value>90</value>
+        <value>105</value>
+        <value>115</value>
+        <value>135</value>
+        <value>148</value>
+        <value>170</value>
+        <value>188</value>
+        <value>206</value>
+        <value>225</value>
+    </array>
+
+    <array name="cpu.core_speeds.cluster2">
+        <value>304200</value>
+        <value>598000</value>
+        <value>741000</value>
+        <value>897000</value>
+        <value>1001000</value>
+        <value>1118000</value>
+        <value>1222000</value>
+        <value>1339000</value>
+        <value>1495000</value>
+        <value>1586000</value>
+        <value>1768000</value>
+        <value>1859000</value>
+        <value>1898000</value>
+        <value>1963000</value>
+        <value>1989000</value>
+        <value>2106000</value>
+    </array>
+    <array name="cpu.core_power.cluster2">
+        <value>45</value>
+        <value>80</value>
+        <value>100</value>
+        <value>125</value>
+        <value>145</value>
+        <value>170</value>
+        <value>195</value>
+        <value>225</value>
+        <value>270</value>
+        <value>300</value>
+        <value>370</value>
+        <value>410</value>
+        <value>435</value>
+        <value>475</value>
+        <value>495</value>
+        <value>560</value>
+    </array>
+
+    <item name="battery.capacity">4100</item>
+</device>

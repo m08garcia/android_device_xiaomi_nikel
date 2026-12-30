@@ -231,10 +231,10 @@ ifeq ($(M95_WITH_GCAM),true)
   DEVICE_PACKAGE_OVERLAYS += $(LOCAL_PATH)/overlay-gcam
 endif
 
-# Gatekeeper: AOSP software implementation; the vendor blob needs the N-era
-# libgatekeeper ABI. Existing lock credentials will not verify after switching.
+# Gatekeeper: Xiaomi nikel Trustonic TEE hardware Gatekeeper HAL
+# (uses vendor gatekeeper.mt6797.so + libgk_nikel00.so and TEE trustlets 0511/0706).
 PRODUCT_PACKAGES += \
-    android.hardware.gatekeeper@1.0-service.software
+    android.hardware.gatekeeper@1.0-service.nikel
 
 # Fingerprint: device copy of the LineageOS @2.0 service, adapted to the
 # vendor blob's larger device struct and missing enumerate.
@@ -295,7 +295,6 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.touchscreen.multitouch.jazzhand.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.touchscreen.multitouch.jazzhand.xml \
     frameworks/native/data/etc/android.hardware.usb.accessory.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.usb.accessory.xml \
     frameworks/native/data/etc/android.hardware.usb.host.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.usb.host.xml \
-    frameworks/native/data/etc/android.hardware.fingerprint.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.fingerprint.xml \
     frameworks/native/data/etc/android.hardware.wifi.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.wifi.xml \
     frameworks/native/data/etc/android.hardware.wifi.direct.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.wifi.direct.xml \
     frameworks/native/data/etc/android.hardware.consumerir.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.consumerir.xml

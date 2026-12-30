@@ -153,6 +153,20 @@ big_back_once() {
     return 0
 }
 
+
+# Keep battery-friendly interactive governor tunables sticky across MTK cluster transitions.
+nikel_gov_once() {
+    _ia=/sys/devices/system/cpu/cpufreq/interactive
+    [ -w "$_ia/hispeed_freq" ] || return 0
+    _v=
+    read -r _v < "$_ia/hispeed_freq" 2>/dev/null
+    [ "$_v" = "949000" ] || echo 949000 > "$_ia/hispeed_freq" 2>/dev/null || true
+    read -r _v < "$_ia/go_hispeed_load" 2>/dev/null
+    [ "$_v" = "90" ] || echo 90 > "$_ia/go_hispeed_load" 2>/dev/null || true
+    read -r _v < "$_ia/timer_rate" 2>/dev/null
+    [ "$_v" = "20000" ] || echo 20000 > "$_ia/timer_rate" 2>/dev/null || true
+}
+
 # Five seconds: without the kernel cpuset fix cores were dropped from a set
 # within seconds.
 while true; do
@@ -171,6 +185,7 @@ while true; do
         [ "$HPS" = 1 ] || big_back_once
         sync_once
         thermal_once
+        nikel_gov_once
     fi
     lmk_once
     sleep 5

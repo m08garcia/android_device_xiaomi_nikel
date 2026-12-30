@@ -17,12 +17,13 @@
 #define LOG_VERBOSE "android.hardware.biometrics.fingerprint@2.0-service"
 
 #include <hardware/hw_auth_token.h>
-
 #include <hardware/hardware.h>
 #include <hardware/fingerprint.h>
 #include "BiometricsFingerprint.h"
 
+#include <dlfcn.h>
 #include <inttypes.h>
+#include <string.h>
 #include <unistd.h>
 #include <fstream>
 #include <string>
@@ -35,26 +36,38 @@ namespace fingerprint {
 namespace V2_1 {
 namespace implementation {
 
-// Supported fingerprint HAL version
-static const uint16_t kVersion = HARDWARE_MODULE_API_VERSION(2, 0);
-
 using RequestStatus =
         android::hardware::biometrics::fingerprint::V2_1::RequestStatus;
 
 BiometricsFingerprint *BiometricsFingerprint::sInstance = nullptr;
 
 BiometricsFingerprint::BiometricsFingerprint() : mClientCallback(nullptr), mDevice(nullptr) {
-    sInstance = this; // keep track of the most recent instance
+    sInstance = this;
     mDevice = openHal();
     if (!mDevice) {
-        ALOGE("Can't open HAL module");
+        ALOGI("Standard FPC HAL unavailable, probing Goodix libgf_hal.so...");
+        if (openGoodixHal()) {
+            ALOGI("Goodix libgf_hal.so initialized successfully!");
+        } else {
+            ALOGE("Can't open any fingerprint HAL module (FPC or Goodix)");
+        }
     }
 }
 
 BiometricsFingerprint::~BiometricsFingerprint() {
     ALOGV("~BiometricsFingerprint()");
+    if (mUseGoodix) {
+        if (mGf.exit) {
+            mGf.exit(&mGfDev);
+        }
+        if (mGf.handle) {
+            dlclose(mGf.handle);
+            mGf.handle = nullptr;
+        }
+        mUseGoodix = false;
+        return;
+    }
     if (mDevice == nullptr) {
-        ALOGE("No valid device");
         return;
     }
     int err;
@@ -64,6 +77,55 @@ BiometricsFingerprint::~BiometricsFingerprint() {
         return;
     }
     mDevice = nullptr;
+}
+
+uint64_t BiometricsFingerprint::getDeviceId() const {
+    if (mUseGoodix) {
+        return reinterpret_cast<uint64_t>(&mGfDev);
+    }
+    return reinterpret_cast<uint64_t>(mDevice);
+}
+
+bool BiometricsFingerprint::openGoodixHal() {
+    void* h = dlopen("/vendor/lib64/libgf_hal.so", RTLD_NOW);
+    if (!h) {
+        ALOGE("dlopen libgf_hal.so failed: %s", dlerror());
+        return false;
+    }
+    mGf.handle = h;
+    mGf.init = reinterpret_cast<decltype(mGf.init)>(dlsym(h, "gf_hal_init"));
+    mGf.exit = reinterpret_cast<decltype(mGf.exit)>(dlsym(h, "gf_hal_exit"));
+    mGf.pre_enroll = reinterpret_cast<decltype(mGf.pre_enroll)>(dlsym(h, "gf_hal_pre_enroll"));
+    mGf.enroll = reinterpret_cast<decltype(mGf.enroll)>(dlsym(h, "gf_hal_enroll"));
+    mGf.post_enroll = reinterpret_cast<decltype(mGf.post_enroll)>(dlsym(h, "gf_hal_post_enroll"));
+    mGf.get_auth_id = reinterpret_cast<decltype(mGf.get_auth_id)>(dlsym(h, "gf_hal_get_auth_id"));
+    mGf.cancel = reinterpret_cast<decltype(mGf.cancel)>(dlsym(h, "gf_hal_cancel"));
+    mGf.enumerate = reinterpret_cast<decltype(mGf.enumerate)>(dlsym(h, "gf_hal_enumerate"));
+    mGf.remove = reinterpret_cast<decltype(mGf.remove)>(dlsym(h, "gf_hal_remove"));
+    mGf.set_active_group = reinterpret_cast<decltype(mGf.set_active_group)>(dlsym(h, "gf_hal_set_active_group"));
+    mGf.authenticate = reinterpret_cast<decltype(mGf.authenticate)>(dlsym(h, "gf_hal_authenticate"));
+
+    if (!mGf.init || !mGf.pre_enroll || !mGf.enroll || !mGf.post_enroll ||
+        !mGf.get_auth_id || !mGf.cancel || !mGf.remove ||
+        !mGf.set_active_group || !mGf.authenticate) {
+        ALOGE("Missing required symbols in libgf_hal.so");
+        dlclose(h);
+        mGf = GfHalOps{};
+        return false;
+    }
+
+    memset(&mGfDev, 0, sizeof(mGfDev));
+    mGfDev.notify = BiometricsFingerprint::notify;
+
+    int32_t rc = mGf.init(&mGfDev);
+    if (rc != 0) {
+        ALOGE("gf_hal_init failed: %d", rc);
+        dlclose(h);
+        mGf = GfHalOps{};
+        return false;
+    }
+    mUseGoodix = true;
+    return true;
 }
 
 Return<RequestStatus> BiometricsFingerprint::ErrorFilter(int32_t error) {
@@ -86,8 +148,14 @@ Return<RequestStatus> BiometricsFingerprint::ErrorFilter(int32_t error) {
     }
 }
 
-// Translate from errors returned by traditional HAL (see fingerprint.h) to
-// HIDL-compliant FingerprintError.
+Return<RequestStatus> BiometricsFingerprint::GoodixErrorFilter(int32_t error) {
+    if (error == 0) {
+        return RequestStatus::SYS_OK;
+    }
+    ALOGE("Goodix HAL returned error: %d", error);
+    return RequestStatus::SYS_EIO;
+}
+
 FingerprintError BiometricsFingerprint::VendorErrorFilter(int32_t error,
             int32_t* vendorCode) {
     *vendorCode = 0;
@@ -108,7 +176,6 @@ FingerprintError BiometricsFingerprint::VendorErrorFilter(int32_t error,
             return FingerprintError::ERROR_LOCKOUT;
         default:
             if (error >= FINGERPRINT_ERROR_VENDOR_BASE) {
-                // vendor specific code.
                 *vendorCode = error - FINGERPRINT_ERROR_VENDOR_BASE;
                 return FingerprintError::ERROR_VENDOR;
             }
@@ -117,8 +184,6 @@ FingerprintError BiometricsFingerprint::VendorErrorFilter(int32_t error,
     return FingerprintError::ERROR_UNABLE_TO_PROCESS;
 }
 
-// Translate acquired messages returned by traditional HAL (see fingerprint.h)
-// to HIDL-compliant FingerprintAcquiredInfo.
 FingerprintAcquiredInfo BiometricsFingerprint::VendorAcquiredFilter(
         int32_t info, int32_t* vendorCode) {
     *vendorCode = 0;
@@ -137,7 +202,6 @@ FingerprintAcquiredInfo BiometricsFingerprint::VendorAcquiredFilter(
             return FingerprintAcquiredInfo::ACQUIRED_TOO_FAST;
         default:
             if (info >= FINGERPRINT_ACQUIRED_VENDOR_BASE) {
-                // vendor specific code.
                 *vendorCode = info - FINGERPRINT_ACQUIRED_VENDOR_BASE;
                 return FingerprintAcquiredInfo::ACQUIRED_VENDOR;
             }
@@ -150,44 +214,41 @@ Return<uint64_t> BiometricsFingerprint::setNotify(
         const sp<IBiometricsFingerprintClientCallback>& clientCallback) {
     std::lock_guard<std::mutex> lock(mClientCallbackMutex);
     mClientCallback = clientCallback;
-    // This is here because HAL 2.1 doesn't have a way to propagate a
-    // unique token for its driver. Subsequent versions should send a unique
-    // token for each call to setNotify(). This is fine as long as there's only
-    // one fingerprint device on the platform.
-    return reinterpret_cast<uint64_t>(mDevice);
+    return getDeviceId();
 }
 
 Return<uint64_t> BiometricsFingerprint::preEnroll()  {
-    return mDevice->pre_enroll(mDevice);
+    if (mUseGoodix) return mGf.pre_enroll(&mGfDev);
+    return mDevice ? mDevice->pre_enroll(mDevice) : 0;
 }
 
 Return<RequestStatus> BiometricsFingerprint::enroll(const hidl_array<uint8_t, 69>& hat,
         uint32_t gid, uint32_t timeoutSec) {
     const hw_auth_token_t* authToken =
         reinterpret_cast<const hw_auth_token_t*>(hat.data());
+    if (mUseGoodix) return GoodixErrorFilter(mGf.enroll(&mGfDev, authToken, gid, timeoutSec));
+    if (!mDevice) return RequestStatus::SYS_UNKNOWN;
     return ErrorFilter(mDevice->enroll(mDevice, authToken, gid, timeoutSec));
 }
 
 Return<RequestStatus> BiometricsFingerprint::postEnroll() {
+    if (mUseGoodix) return GoodixErrorFilter(mGf.post_enroll(&mGfDev));
+    if (!mDevice) return RequestStatus::SYS_UNKNOWN;
     return ErrorFilter(mDevice->post_enroll(mDevice));
 }
 
 Return<uint64_t> BiometricsFingerprint::getAuthenticatorId() {
-    return mDevice->get_authenticator_id(mDevice);
+    if (mUseGoodix) return mGf.get_auth_id(&mGfDev);
+    return mDevice ? mDevice->get_authenticator_id(mDevice) : 0;
 }
 
 Return<RequestStatus> BiometricsFingerprint::cancel() {
+    if (mUseGoodix) return GoodixErrorFilter(mGf.cancel(&mGfDev));
+    if (!mDevice) return RequestStatus::SYS_UNKNOWN;
     return ErrorFilter(mDevice->cancel(mDevice));
 }
 
-/*
- * Template ledger. The blob has no enumerate, and the framework waits for
- * onEnumerate before any other operation; reporting no templates would make it
- * delete existing enrolments. So the HAL keeps its own list of template ids
- * (added on the final onEnrollResult, dropped on onRemoved) in the store path
- * passed to setActiveGroup.
- */
-static const char* kLedgerName = "/m95_templates.txt";
+static const char* kLedgerName = "/nikel_templates.txt";
 
 std::vector<uint32_t> BiometricsFingerprint::ledgerLoad() {
     std::vector<uint32_t> ids;
@@ -210,7 +271,6 @@ void BiometricsFingerprint::ledgerAdd(uint32_t fid) {
     for (uint32_t id : ids) if (id == fid) return;
     ids.push_back(fid);
     ledgerSave(ids);
-    ALOGD("ledger: +%u (%zu templates)", fid, ids.size());
 }
 
 void BiometricsFingerprint::ledgerRemove(uint32_t fid) {
@@ -219,25 +279,41 @@ void BiometricsFingerprint::ledgerRemove(uint32_t fid) {
     std::vector<uint32_t> keep;
     for (uint32_t id : ids) if (fid != 0 && id != fid) keep.push_back(id);
     ledgerSave(keep);
-    ALOGD("ledger: -%u (%zu templates)", fid, keep.size());
 }
 
 Return<RequestStatus> BiometricsFingerprint::enumerate()  {
-    /*
-     * The blob's enumerate slot is NULL; report the ledger instead.
-     */
-    std::vector<uint32_t> ids;
-    {
-        std::lock_guard<std::mutex> lock(mLedgerMutex);
-        ids = ledgerLoad();
-    }
     std::lock_guard<std::mutex> lock(mClientCallbackMutex);
     if (mClientCallback == nullptr) {
         ALOGE("enumerate(): no client callback registered");
         return RequestStatus::SYS_ENOENT;
     }
-    const uint64_t devId = reinterpret_cast<uint64_t>(mDevice);
-    ALOGD("enumerate(): %zu templates from the ledger (gid %u)", ids.size(), mGid);
+    const uint64_t devId = getDeviceId();
+
+    if (mUseGoodix && mGf.enumerate) {
+        fingerprint_finger_id_t results[5] = {};
+        uint32_t count = 5;
+        int32_t rc = mGf.enumerate(&mGfDev, results, &count);
+        ALOGD("Goodix enumerate(): rc=%d count=%u", rc, count);
+        if (rc == 0 && count > 0 && count <= 5) {
+            for (uint32_t i = 0; i < count; i++) {
+                if (!mClientCallback->onEnumerate(devId, results[i].fid,
+                        results[i].gid, count - 1 - i).isOk()) {
+                    ALOGE("failed to invoke fingerprint onEnumerate callback");
+                }
+            }
+            return RequestStatus::SYS_OK;
+        }
+        if (!mClientCallback->onEnumerate(devId, 0, mGid, 0).isOk()) {
+            ALOGE("failed to invoke fingerprint onEnumerate callback");
+        }
+        return RequestStatus::SYS_OK;
+    }
+
+    std::vector<uint32_t> ids;
+    {
+        std::lock_guard<std::mutex> l(mLedgerMutex);
+        ids = ledgerLoad();
+    }
     if (ids.empty()) {
         if (!mClientCallback->onEnumerate(devId, 0, mGid, 0).isOk())
             ALOGE("failed to invoke fingerprint onEnumerate callback");
@@ -252,6 +328,8 @@ Return<RequestStatus> BiometricsFingerprint::enumerate()  {
 }
 
 Return<RequestStatus> BiometricsFingerprint::remove(uint32_t gid, uint32_t fid) {
+    if (mUseGoodix) return GoodixErrorFilter(mGf.remove(&mGfDev, gid, fid));
+    if (!mDevice) return RequestStatus::SYS_UNKNOWN;
     return ErrorFilter(mDevice->remove(mDevice, gid, fid));
 }
 
@@ -264,29 +342,31 @@ Return<RequestStatus> BiometricsFingerprint::setActiveGroup(uint32_t gid,
     if (access(storePath.c_str(), W_OK)) {
         return RequestStatus::SYS_EINVAL;
     }
-
     {
         std::lock_guard<std::mutex> lock(mLedgerMutex);
         mStorePath = storePath.c_str();
         mGid = gid;
     }
-    return ErrorFilter(mDevice->set_active_group(mDevice, gid,
-                                                    storePath.c_str()));
+    if (mUseGoodix) return GoodixErrorFilter(mGf.set_active_group(&mGfDev, gid));
+    if (!mDevice) return RequestStatus::SYS_UNKNOWN;
+    return ErrorFilter(mDevice->set_active_group(mDevice, gid, storePath.c_str()));
 }
 
 Return<RequestStatus> BiometricsFingerprint::authenticate(uint64_t operationId,
         uint32_t gid) {
+    if (mUseGoodix) return GoodixErrorFilter(mGf.authenticate(&mGfDev, operationId, gid));
+    if (!mDevice) return RequestStatus::SYS_UNKNOWN;
     return ErrorFilter(mDevice->authenticate(mDevice, operationId, gid));
 }
 
 IBiometricsFingerprint* BiometricsFingerprint::getInstance() {
     if (!sInstance) {
-      sInstance = new BiometricsFingerprint();
+        sInstance = new BiometricsFingerprint();
     }
     return sInstance;
 }
 
-meizu_fingerprint_device_t* BiometricsFingerprint::openHal() {
+fingerprint_device_t* BiometricsFingerprint::openHal() {
     int err;
     const hw_module_t *hw_mdl = nullptr;
     ALOGD("Opening fingerprint hal library...");
@@ -294,41 +374,32 @@ meizu_fingerprint_device_t* BiometricsFingerprint::openHal() {
         ALOGE("Can't open fingerprint HW Module, error: %d", err);
         return nullptr;
     }
-
     if (hw_mdl == nullptr) {
         ALOGE("No valid fingerprint module");
         return nullptr;
     }
-
     fingerprint_module_t const *module =
         reinterpret_cast<const fingerprint_module_t*>(hw_mdl);
     if (module->common.methods->open == nullptr) {
         ALOGE("No valid open method");
         return nullptr;
     }
-
     hw_device_t *device = nullptr;
-
     if (0 != (err = module->common.methods->open(hw_mdl, nullptr, &device))) {
         ALOGE("Can't open fingerprint methods, error: %d", err);
         return nullptr;
     }
-
-    if (kVersion != device->version) {
-        // enforce version on new devices because of HIDL@2.1 translation layer
-        ALOGE("Wrong fp version. Expected %d, got %d", kVersion, device->version);
+    if (device->version != HARDWARE_MODULE_API_VERSION(2, 0) &&
+        device->version != HARDWARE_MODULE_API_VERSION(2, 1)) {
+        ALOGE("Wrong fp version. Got %d", device->version);
         return nullptr;
     }
-
-    meizu_fingerprint_device_t* fp_device =
-        reinterpret_cast<meizu_fingerprint_device_t*>(device);
-
-    if (0 != (err =
-            fp_device->set_notify(fp_device, BiometricsFingerprint::notify))) {
+    fingerprint_device_t* fp_device =
+        reinterpret_cast<fingerprint_device_t*>(device);
+    if (0 != (err = fp_device->set_notify(fp_device, BiometricsFingerprint::notify))) {
         ALOGE("Can't register fingerprint module callback, error: %d", err);
         return nullptr;
     }
-
     return fp_device;
 }
 
@@ -340,7 +411,7 @@ void BiometricsFingerprint::notify(const fingerprint_msg_t *msg) {
         ALOGE("Receiving callbacks before the client callback is registered.");
         return;
     }
-    const uint64_t devId = reinterpret_cast<uint64_t>(thisPtr->mDevice);
+    const uint64_t devId = thisPtr->getDeviceId();
     switch (msg->type) {
         case FINGERPRINT_ERROR: {
                 int32_t vendorCode = 0;
@@ -406,7 +477,6 @@ void BiometricsFingerprint::notify(const fingerprint_msg_t *msg) {
                     ALOGE("failed to invoke fingerprint onAuthenticated callback");
                 }
             } else {
-                // Not a recognized fingerprint
                 if (!thisPtr->mClientCallback->onAuthenticated(devId,
                         msg->data.authenticated.finger.fid,
                         msg->data.authenticated.finger.gid,
@@ -416,12 +486,11 @@ void BiometricsFingerprint::notify(const fingerprint_msg_t *msg) {
             }
             break;
         case FINGERPRINT_TEMPLATE_ENUMERATING:
-            // ignored, won't happen for 2.0 HALs
             break;
     }
 }
 
-} // namespace implementation
+}  // namespace implementation
 }  // namespace V2_1
 }  // namespace fingerprint
 }  // namespace biometrics

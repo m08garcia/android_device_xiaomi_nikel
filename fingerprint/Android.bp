@@ -38,6 +38,7 @@ cc_binary {
         "liblog",
         "libhidlbase",
         "libhardware",
+        "libdl",
         // Framework binder: the Goodix module and its daemon talk over
         // /dev/binder, and this process has to serve that node itself.
         "libbinder",
