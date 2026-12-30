@@ -1,63 +1,34 @@
-# Meizu MX6 (m95)
+# Xiaomi Redmi Note 4 MTK (`nikel`) — LineageOS 20.0 Device Tree
 
-Device tree for the Meizu MX6 for LineageOS 20.0.
+LineageOS 20.0 (Android 13) device tree for the **Xiaomi Redmi Note 4 MediaTek (MT6797M / Helio X20)** — codename **`nikel`**.
+
+> For prebuilt TWRP flashable releases, installation instructions, patches, and build scripts, see the main repository:
+> **[`m08garcia/lineageos-20-xiaomi-nikel`](https://github.com/m08garcia/lineageos-20-xiaomi-nikel)**
 
 ## Specifications
 
-| | |
+| Component | Specification |
 | --- | --- |
-| SoC | MediaTek MT6797 (Helio X20) |
-| Architecture | arm64 |
-| Display | 1080 x 1920, 480 dpi |
-| Kernel | Linux 3.18, `m95_defconfig` |
-| Codenames | m95, m685, MX6 |
+| Device | Xiaomi Redmi Note 4 (MTK / Chinese variant) |
+| Codename | `nikel` |
+| SoC | MediaTek MT6797M (Helio X20, 10-core ARM64) |
+| GPU | ARM Mali-T880 MP4 |
+| Display | 1080 × 1920, 480 dpi |
+| Kernel | Linux 3.18.22 (`nikel_defconfig`) |
+| Vendor Partition | Repurposed stock `cust` (`mmcblk0p26`, 518 MiB) |
 
 ## Status
+- Display, touch, Mali-T880 GPU, smooth animations: **working**
+- Rear (13 MP) & Front (5 MP) cameras (photo, video, flash in Aperture & Open Camera): **working**
+- RIL / Dual-SIM / LTE / 3G / 2G / incoming & outgoing calls / SMS: **working**
+- Wi-Fi & Bluetooth: **working**
+- Audio (speaker, earpiece, mic, 3.5 mm jack, in-call): **working**
+- Sensors (auto-rotation/accelerometer, gyro, compass BMI160, auto-brightness & call proximity LTR579): **working**
+- IR Blaster (`GPIO135` / `PWM_A`): **working**
+- RGB notification/charging LED & capacitive key backlights: **working**
+- Widevine L3 DRM (Android 13 AIDL, CDM v17.0.0) & ClearKey: **working**
 
-- Display, touch and backlight: working
-- Cameras: rear and front take photos
-- Mobile network: LTE data, SMS, USSD and VoLTE calls (outgoing and incoming) working
-- Wi-Fi: 2.4 and 5 GHz working; hotspot working
-- Bluetooth: turns on; pairing and audio untested
-- Sensors (accelerometer, gyroscope, magnetometer, light, proximity), Power HAL, thermal HAL: working
-- Audio: call audio path active, listening untested; fingerprint and outdoor GPS fix: untested
-- SELinux: enforcing; encryption and suspend current: untested
-
-## Building
-
-```sh
-repo init -u https://github.com/LineageOS/android.git -b lineage-20.0 --git-lfs
-mkdir -p .repo/local_manifests
-curl -fsSL -o .repo/local_manifests/meizu_m95.xml \
-  https://raw.githubusercontent.com/ReMeizu/android_local_manifests_meizu/lineage-20.0/meizu_m95.xml
-repo sync -c
-source build/envsetup.sh
-breakfast m95
-brunch m95
-```
-
-The local manifest adds this tree, `hardware/ril` ([android_hardware_ril](https://github.com/ReMeizu/android_hardware_ril/tree/lineage-20.0), MediaTek legacy RIL support)
-and the kernel ([android_kernel_meizu_m95](https://github.com/ReMeizu/android_kernel_meizu_m95), built with `m95_defconfig`). Also required:
-
-- Vendor blobs: [android_vendor_meizu_m95](https://github.com/ReMeizu/android_vendor_meizu_m95) `lineage-20.0` at `vendor/meizu/m95`.
-  Use the prepared vendor tree; a raw extraction is not interchangeable with it.
-- Platform patches: `device/meizu/common` (android_device_meizu_common) applies them on `source build/envsetup.sh`.
-- The [common IMS module](https://github.com/ReMeizu/android_device_meizu_common/tree/lineage-20.0/ims) builds `MtkImsService` with its default Nougat transport. The modem still needs the matching vendor services.
-- Stock-derived init, fstab, keylayout, media and carrier profile files are supplied separately.
-
-A boot image built from the kernel source was tested on the phone.
-Google Camera is optional: run `gcam/fetch-gcam.sh` and build with `M95_WITH_GCAM=true`.
-No ADB keys are preinstalled; set `M95_ADB_KEYS` only for your own test setup.
-
-## License
-
-Based on work by LineageOS and CyanogenMod contributors, the original device-tree authors and ReMeizu
-contributors. Copyright and license notices remain with their source files.
-
-## Shared Android 13 sources
-
-Sync [device/meizu/common](https://github.com/ReMeizu/android_device_meizu_common/tree/lineage-20.0)
-with this product. Power HAL code and the standard audio policy includes
-live there. The board keeps its own `configs/power/fleet_power.json`,
-hardware paths and audio policy. The service is built in this device's
-Soong namespace.
+## Credits
+This device tree was adapted for Xiaomi Redmi Note 4 MTK (`nikel`) from the Meizu MX6 (`m95`) LineageOS 20.0 device tree created by **[ReMeizu](https://github.com/ReMeizu)** / **[@nomorecoolnicknames](https://github.com/nomorecoolnicknames)**:
+- [`ReMeizu/android_device_meizu_m95`](https://github.com/ReMeizu/android_device_meizu_m95)
+- [`ReMeizu/android_device_meizu_common`](https://github.com/ReMeizu/android_device_meizu_common)
