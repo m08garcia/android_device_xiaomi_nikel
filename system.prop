@@ -23,6 +23,3 @@ debug.renderengine.backend=gles
 # because vendor_init may not set it.
 ro.adb.nonblocking_ffs=false
 
-# adb over USB from the first boot (post_process_props only adds it with
-# ro.adb.secure=0); authorization still applies.
-persist.sys.usb.config=adb

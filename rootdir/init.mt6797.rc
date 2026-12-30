@@ -276,3 +276,8 @@ on property:persist.m95.pq.enable=1
 
 on property:persist.m95.pq.enable=0
     stop pq
+
+# Disable UART serial console shell on userdebug builds (prevents persistent
+# "Serial console enabled" notification and avoids unnecessary UART overhead).
+on property:init.svc.console=running
+    stop console
