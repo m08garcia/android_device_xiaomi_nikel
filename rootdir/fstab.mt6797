@@ -1,0 +1,23 @@
+# Android fstab file — Xiaomi Redmi Note 4 MTK (nikel), MT6797.
+# Verified exact mmcblk0p* mapping from device:
+#   recovery=1 para=2 expdb=3 nvcfg=4 nvdata=5 metadata=6 protect1=7 protect2=8
+#   seccfg=9 oemkeystore=10 proinfo=11 md1img=12 md1dsp=13 md1arm7=14 md3img=15
+#   scp1=16 scp2=17 nvram=18 lk=19 lk2=20 boot=21 logo=22 tee1=23 tee2=24
+#   keystore=25 cust=26(vendor, 518 MiB) system=27(3072 MiB) cache=28 userdata=29
+#
+#<src>                          <mnt_point>  <type>  <mnt_flags>                                           <fs_mgr_flags>
+/dev/block/mmcblk0p27            /system      ext4    ro                                                    wait,first_stage_mount
+/dev/block/mmcblk0p26            /vendor      ext4    ro                                                    wait,first_stage_mount
+/dev/block/mmcblk0p28            /cache       ext4    noatime,nosuid,nodev,noauto_da_alloc,discard          wait,check,nofail
+/dev/block/mmcblk0p29            /data        ext4    noatime,nosuid,nodev,barrier=1,noauto_da_alloc        wait,check,formattable
+/dev/block/mmcblk0p7             /protect_f   ext4    noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc  wait,check,formattable,nofail
+/dev/block/mmcblk0p8             /protect_s   ext4    noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc  wait,check,formattable,nofail
+/dev/block/mmcblk0p5             /nvdata      ext4    noatime,nosuid,nodev,noauto_da_alloc,discard          wait,check,formattable,nofail
+/dev/block/mmcblk0p4             /nvcfg       ext4    noatime,nosuid,nodev,noauto_da_alloc,commit=1,nodelalloc  wait,check,formattable,nofail
+/dev/block/mmcblk0p2             /misc        emmc    defaults                                              defaults
+/dev/block/mmcblk0p18            /nvram       emmc    defaults                                              defaults
+/dev/block/mmcblk0p11            /proinfo     emmc    defaults                                              defaults
+/dev/block/mmcblk0p21            /boot        emmc    defaults                                              defaults
+/dev/block/mmcblk0p1             /recovery    emmc    defaults                                              defaults
+/devices/mtk-msdc.0/11240000.msdc1*  auto     auto    defaults                                              voldmanaged=sdcard1:auto
+/devices/soc/11270000.usb3_xhci*     auto     vfat    defaults                                              voldmanaged=usbotg:auto

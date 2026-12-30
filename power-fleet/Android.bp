@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+cc_binary {
+    name: "android.hardware.power-service.meizu",
+    defaults: ["meizu_common_power_service_defaults"],
+}
